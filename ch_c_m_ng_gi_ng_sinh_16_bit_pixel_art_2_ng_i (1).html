@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Chúc Mừng Giáng Sinh 🎄 - 16-bit Pixel Art (2 Người)</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --panel: #fff3d6;
+    --panel-hover: #ffe6a8;
+    --wood: #7a4a2b;
+    --wood-dark: #3b2212;
+    --wood-mid: #5a341b;
+    --text: #2b1b0e;
+    --gold: #f4c542;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #181330;
+    font-family: 'Press Start 2P', monospace;
+    color: #fff6e0;
+  }
+
+  #scene {
+    display: block;
+    width: 100vw;
+    height: 100dvh;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* Upper UI Overlay */
+  .ui-overlay {
+    position: fixed;
+    top: clamp(26px, 6vh, 52px);
+    left: 0;
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+
+  .title {
+    margin: 0 0 12px 0;
+    font-size: clamp(14px, 3.6vw, 28px);
+    line-height: 1.5;
+    color: #fff6e0;
+    text-shadow:
+      3px 3px 0 #3b2212,
+      -2px -2px 0 #3b2212,
+      2px -2px 0 #3b2212,
+      -2px 2px 0 #3b2212,
+      0 6px 0 rgba(0,0,0,0.45);
+    letter-spacing: 1px;
+  }
+
+  .subtitle {
+    margin: 0 0 18px 0;
+    font-size: clamp(7px, 1.5vw, 11px);
+    line-height: 1.8;
+    color: #ffe8b8;
+    text-shadow: 2px 2px 0 #2b170b, 0 3px 0 rgba(0,0,0,0.4);
+    max-width: 720px;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    pointer-events: auto;
+  }
+
+  .pixel-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(8px, 1.4vw, 10px);
+    color: var(--text);
+    background: var(--panel);
+    border: 3px solid var(--wood-dark);
+    padding: 10px 16px;
+    cursor: pointer;
+    box-shadow:
+      inset 0 -3px 0 #e6cc93,
+      inset 0 3px 0 #fffdf5,
+      4px 4px 0 rgba(20, 10, 5, 0.75);
+    transition: transform 0.08s ease, background 0.1s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pixel-btn:hover {
+    background: var(--panel-hover);
+  }
+
+  .pixel-btn:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+      inset 0 -2px 0 #e6cc93,
+      1px 1px 0 rgba(20, 10, 5, 0.75);
+  }
+
+  /* Fixed Footer Hint */
+  .footer-hint {
+    position: fixed;
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    left: 0;
+    right: 0;
+    z-index: 10;
+    text-align: center;
+    padding: 0 12px;
+    font-size: clamp(6px, 1.1vw, 8px);
+    line-height: 1.7;
+    color: #ffe9c2;
+    text-shadow: 2px 2px 0 #26160c;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+
+<div class="ui-overlay">
+  <h1 class="title">CHÚC MỪNG GIÁNG SINH</h1>
+  <p class="subtitle">AN LÀNH - ẤM ÁP - HẠNH PHÚC BÊN NGƯỜI THÂN YÊU</p>
+  <div class="controls">
+    <button id="playBtn" class="pixel-btn" type="button">♪ PHÁT NHẠC</button>
+  </div>
+</div>
+
+<div class="footer-hint">
+  Phiên bản hai người — hai ảnh mặt đã được nhúng trực tiếp và tự động căn chỉnh cân đối
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+
+  // Virtual 16-bit pixel resolution (scaled crisply to fill viewport)
+  const VW = 480;
+  const VH = 270;
+  const off = document.createElement('canvas');
+  off.width = VW;
+  off.height = VH;
+  const octx = off.getContext('2d');
+
+  // --- Two Embedded Face Images (No Upload Button) ---
+  // Index 0: Person 2 (front/right seat holding reins)
+  // Index 1: Person 1 (back/left seat)
+  const faces = [
+    { img: null, loaded: false, rect: null },
+    { img: null, loaded: false, rect: null }
+  ];
+
+  // Remove white/near-white background AND tightly auto-crop to exact non-transparent bounding box
+  function removeWhiteBackground(img, threshold = 235) {
+    try {
+      const c = document.createElement('canvas');
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const imageData = g.getImageData(0, 0, w, h);
+      const d = imageData.data;
+
+      let minX = w;
+      let minY = h;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const r = d[i];
+          const gr = d[i + 1];
+          const b = d[i + 2];
+          const minC = Math.min(r, gr, b);
+          const maxC = Math.max(r, gr, b);
+          const isNeutral = (maxC - minC) < 28;
+
+          if (isNeutral && minC >= threshold) {
+            d[i + 3] = 0;
+          } else if (isNeutral && minC >= threshold - 25) {
+            const factor = (threshold - minC) / 25;
+            d[i + 3] = Math.round(d[i + 3] * factor);
+          }
+
+          if (d[i + 3] > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      g.putImageData(imageData, 0, 0);
+
+      // Crop tightly into a new offscreen canvas with zero empty transparent padding
+      if (maxX >= minX && maxY >= minY) {
+        const cropW = maxX - minX + 1;
+        const cropH = maxY - minY + 1;
+        const cropped = document.createElement('canvas');
+        cropped.width = cropW;
+        cropped.height = cropH;
+        const cg = cropped.getContext('2d');
+        cg.drawImage(c, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
+        return cropped;
+      }
+
+      return c;
+    } catch (err) {
+      console.warn('Could not process face background (CORS):', err);
+      return img;
+    }
+  }
+
+  function loadFaceSource(index, src) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      faces[index].img = removeWhiteBackground(img, 235);
+      faces[index].loaded = true;
+    };
+    img.onerror = () => {
+      faces[index].loaded = false;
+      faces[index].img = null;
+    };
+    img.src = src;
+  }
+
+  // Person 1 (back/left seat)
+  loadFaceSource(1, 'https://i.postimg.cc/CL8dpm3L/99b1c7632127a279fb36-jpg-(1).png');
+  // Person 2 (front/right seat holding reins)
+  loadFaceSource(0, 'https://i.postimg.cc/Fz3fppmY/99b1c7632127a279fb36-jpg.png');
+
+  // --- Responsive Canvas Resize ---
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.imageSmoothingEnabled = false;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Scene Data ---
+  const stars = Array.from({ length: 65 }, (_, i) => ({
+    x: (i * 73 + 17) % VW,
+    y: (i * 41 + 9) % 135,
+    size: i % 5 === 0 ? 2 : 1,
+    phase: (i * 1.37) % (Math.PI * 2),
+    color: i % 7 === 0 ? '#ffe9a8' : (i % 11 === 0 ? '#cde8ff' : '#ffffff')
+  }));
+
+  const clouds = [
+    { x: 40,  y: 42, w: 58, h: 12, speed: 4.5, tint: '#6f4a6b' },
+    { x: 210, y: 28, w: 72, h: 14, speed: 3.2, tint: '#5a3a5c' },
+    { x: 350, y: 58, w: 64, h: 12, speed: 5.5, tint: '#8d5669' },
+    { x: 140, y: 84, w: 48, h: 10, speed: 6.2, tint: '#a66564' }
+  ];
+
+  const snowflakes = Array.from({ length: 75 }, (_, i) => ({
+    x: Math.random() * VW,
+    y: Math.random() * VH,
+    size: i % 6 === 0 ? 2 : 1,
+    vy: 14 + Math.random() * 20,
+    drift: 6 + Math.random() * 10,
+    phase: Math.random() * Math.PI * 2,
+    alpha: 0.5 + Math.random() * 0.5
+  }));
+
+  const GROUND_Y = 224;
+
+  // --- Pixel Drawing Helpers ---
+  function px(x, y, w, h, color) {
+    octx.fillStyle = color;
+    octx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function drawSkyAndMoon(t) {
+    const bands = [
+      { y: 0,   h: 34, c: '#16112e' },
+      { y: 34,  h: 32, c: '#211942' },
+      { y: 66,  h: 30, c: '#332252' },
+      { y: 96,  h: 28, c: '#512b58' },
+      { y: 124, h: 26, c: '#793656' },
+      { y: 150, h: 24, c: '#a44854' },
+      { y: 174, h: 22, c: '#ca654e' },
+      { y: 196, h: 28, c: '#e58e57' }
+    ];
+    for (const b of bands) px(0, b.y, VW, b.h, b.c);
+
+    for (const s of stars) {
+      const tw = Math.sin(t * 2.4 + s.phase);
+      if (tw > -0.2) {
+        octx.globalAlpha = tw > 0.55 ? 1 : 0.45;
+        px(s.x, s.y, s.size, s.size, s.color);
+      }
+    }
+    octx.globalAlpha = 1;
+
+    // Crescent pixel moon
+    const mx = 406;
+    const my = 46;
+    octx.globalAlpha = 0.14;
+    px(mx - 10, my - 10, 32, 32, '#fff2b2');
+    octx.globalAlpha = 1;
+    px(mx + 2, my - 2, 12, 16, '#fff3c4');
+    px(mx - 2, my + 2, 18, 10, '#fff3c4');
+    px(mx, my, 14, 14, '#fff9db');
+    px(mx + 5, my - 1, 11, 13, '#211942');
+    px(mx + 7, my + 1, 10, 10, '#211942');
+
+    // Drifting pixel clouds
+    for (const c of clouds) {
+      const cx = ((c.x + t * c.speed) % (VW + 100)) - 50;
+      px(cx + 8, c.y, c.w - 16, 4, c.tint);
+      px(cx + 2, c.y + 4, c.w - 4, 4, c.tint);
+      px(cx, c.y + 8, c.w, 4, c.tint);
+      px(cx + 4, c.y + 10, c.w - 8, 2, '#d89b72');
+    }
+  }
+
+  function drawMountainsAndForest() {
+    const peaks = [
+      { cx: 55,  w: 150, h: 72, c: '#39284f', snow: '#a9b8d4' },
+      { cx: 175, w: 180, h: 86, c: '#2f2245', snow: '#94a6c9' },
+      { cx: 315, w: 165, h: 78, c: '#3d2a52', snow: '#b5c3dd' },
+      { cx: 435, w: 150, h: 68, c: '#2f2245', snow: '#94a6c9' }
+    ];
+    for (const p of peaks) {
+      for (let i = 0; i < p.h; i += 2) {
+        const half = Math.floor((i / p.h) * (p.w / 2));
+        px(p.cx - half, GROUND_Y - p.h + i - 10, half * 2, 2, p.c);
+        if (i < 24) {
+          px(p.cx - half, GROUND_Y - p.h + i - 10, Math.max(2, half * 2), 2, p.snow);
+        }
+      }
+    }
+
+    for (let x = -6; x < VW + 10; x += 14) {
+      const h = 24 + ((x * 19) % 18);
+      const base = GROUND_Y - 4;
+      for (let row = 0; row < h; row += 2) {
+        const half = Math.floor((row / h) * 8) + 1;
+        px(x - half, base - h + row, half * 2, 2, '#1d3138');
+      }
+    }
+  }
+
+  function drawFenceAndLantern(t) {
+    const fy = GROUND_Y - 12;
+    px(0, fy + 2, VW, 2, '#5a341b');
+    px(0, fy + 7, VW, 2, '#4a2914');
+    for (let x = 8; x < VW; x += 24) {
+      px(x, fy - 2, 4, 15, '#6e4023');
+      px(x + 3, fy - 2, 1, 15, '#3b2212');
+      px(x - 1, fy - 3, 6, 2, '#eef5fc');
+    }
+
+    const lx = 342;
+    const ly = GROUND_Y - 56;
+    octx.globalAlpha = 0.22 + Math.sin(t * 3) * 0.03;
+    px(lx - 34, GROUND_Y - 2, 72, 12, '#ffd978');
+    octx.globalAlpha = 0.14;
+    px(lx - 46, GROUND_Y + 4, 96, 16, '#ffb84d');
+    octx.globalAlpha = 1;
+
+    px(lx, ly + 10, 4, 48, '#23202a');
+    px(lx - 2, GROUND_Y - 2, 8, 4, '#2f2b38');
+    px(lx - 3, ly, 10, 10, '#23202a');
+    px(lx - 1, ly + 2, 6, 6, '#ffe58a');
+    px(lx, ly + 3, 4, 4, '#fff8d6');
+    px(lx - 4, ly - 2, 12, 2, '#23202a');
+    px(lx - 3, ly - 4, 10, 2, '#eef5fc');
+  }
+
+  function drawSnowGround() {
+    px(0, GROUND_Y, VW, VH - GROUND_Y, '#dfe9f5');
+    px(0, GROUND_Y, VW, 3, '#f7fbff');
+    px(0, GROUND_Y + 12, VW, VH - GROUND_Y - 12, '#c8d8ea');
+    px(0, GROUND_Y + 28, VW, VH - GROUND_Y - 28, '#afc4dc');
+
+    for (let x = 0; x < VW; x += 18) {
+      px(x + ((x * 3) % 7), GROUND_Y + 6, 6, 2, '#f4f9ff');
+      px(x + ((x * 5) % 11), GROUND_Y + 18, 8, 2, '#dfe9f5');
+    }
+    px(0, VH - 6, VW, 6, '#2b1b12');
+    px(0, VH - 8, VW, 2, '#4a2e1e');
+  }
+
+  function drawPineTree(cx, baseY, scale, t, offsetPhase) {
+    const tw = Math.round(8 * scale);
+    const th = Math.round(12 * scale);
+    px(cx - tw / 2, baseY - th, tw, th + 2, '#4d2d18');
+    px(cx - tw / 2 + 2, baseY - th, 2, th, '#693e22');
+
+    const tiers = [
+      { y: 10, w: 46, h: 14 },
+      { y: 21, w: 38, h: 13 },
+      { y: 31, w: 28, h: 12 },
+      { y: 40, w: 18, h: 11 }
+    ];
+
+    for (const tier of tiers) {
+      const w = Math.round(tier.w * scale);
+      const h = Math.round(tier.h * scale);
+      const topY = baseY - Math.round((tier.y + tier.h) * scale);
+      for (let r = 0; r < h; r++) {
+        const rw = Math.max(4, Math.round((r / h) * w * 0.6 + w * 0.4));
+        const col = r < 3 ? '#2c7a4d' : (r > h - 3 ? '#17422a' : '#215c3a');
+        px(cx - rw / 2, topY + r, rw, 1, col);
+      }
+      const sw = Math.max(4, Math.round(w * 0.45));
+      px(cx - sw / 2, topY, sw, 2, '#eef5fc');
+      px(cx - w / 2 + 2, topY + h - 3, 4, 2, '#dce9f7');
+      px(cx + w / 2 - 6, topY + h - 3, 4, 2, '#dce9f7');
+    }
+
+    const colors = ['#ff5a5f', '#ffd166', '#56cfe1', '#fff3b0'];
+    const orbs = [
+      { dx: -9, dy: 20 }, { dx: 7, dy: 18 }, { dx: -2, dy: 26 },
+      { dx: -12, dy: 30 }, { dx: 10, dy: 29 }, { dx: 4, dy: 37 },
+      { dx: -6, dy: 39 }, { dx: 0, dy: 45 }
+    ];
+    orbs.forEach((o, i) => {
+      const on = Math.sin(t * 3.5 + i * 1.4 + offsetPhase) > -0.15;
+      if (on) {
+        const ox = cx + Math.round(o.dx * scale);
+        const oy = baseY - Math.round(o.dy * scale);
+        px(ox, oy, 2, 2, colors[i % colors.length]);
+      }
+    });
+
+    const sy = baseY - Math.round(54 * scale);
+    octx.globalAlpha = 0.25 + Math.sin(t * 4 + offsetPhase) * 0.1;
+    px(cx - 5, sy - 4, 11, 11, '#ffe066');
+    octx.globalAlpha = 1;
+    px(cx, sy - 3, 1, 9, '#fff5a8');
+    px(cx - 4, sy + 1, 9, 1, '#fff5a8');
+    px(cx - 2, sy - 1, 5, 5, '#ffd43b');
+    px(cx - 1, sy, 3, 3, '#fff9db');
+  }
+
+  function drawFairyLights(t) {
+    px(0, 3, VW, 2, '#1f262e');
+    const bulbColors = ['#ff595e', '#ffca3a', '#8ac926', '#4cc9f0'];
+    for (let x = 14; x < VW; x += 26) {
+      const idx = Math.floor(x / 26);
+      const col = bulbColors[idx % bulbColors.length];
+      const glow = Math.sin(t * 4 + idx * 0.9) > 0;
+      px(x, 4, 2, 3, '#333b45');
+      if (glow) {
+        octx.globalAlpha = 0.28;
+        px(x - 3, 6, 8, 8, col);
+        octx.globalAlpha = 1;
+      }
+      px(x - 1, 7, 4, 4, glow ? col : '#4a434a');
+      if (glow) px(x, 8, 1, 1, '#ffffff');
+    }
+  }
+
+  // --- RIGHT-FACING Reindeer Sprite ---
+  function drawReindeer(x, y, frame, isLeader) {
+    const legA = frame === 0 ? 0 : (frame === 1 ? -3 : 3);
+    const legB = -legA;
+    const bob = frame === 1 ? -2 : 0;
+    const ry = y + bob;
+
+    // Back legs
+    px(x + 4 + legB, ry + 14, 3, 8, '#5c3820');
+    px(x + 4 + legB, ry + 21, 3, 2, '#2b1b12');
+    px(x + 20 + legA, ry + 14, 3, 8, '#5c3820');
+    px(x + 20 + legA, ry + 21, 3, 2, '#2b1b12');
+
+    // Tail
+    px(x - 2, ry + 8, 3, 3, '#f0e2d0');
+
+    // Body
+    px(x + 2, ry + 7, 22, 10, '#8c5530');
+    px(x + 4, ry + 14, 18, 3, '#a66b41');
+    px(x + 3, ry + 6, 20, 2, '#6b3e21');
+
+    // Harness
+    px(x + 12, ry + 6, 3, 10, '#c0392b');
+    px(x + 13, ry + 10, 2, 2, '#f4c542');
+
+    // Neck
+    px(x + 19, ry - 2, 7, 12, '#8c5530');
+    px(x + 23, ry + 1, 3, 8, '#d9c3ad');
+
+    // Head
+    px(x + 20, ry - 7, 12, 8, '#8c5530');
+    px(x + 29, ry - 5, 5, 5, '#7a4827');
+
+    // Eye
+    px(x + 26, ry - 5, 2, 2, '#1a110b');
+    px(x + 27, ry - 5, 1, 1, '#ffffff');
+
+    // Ear
+    px(x + 19, ry - 9, 3, 3, '#6b3e21');
+
+    // Antlers
+    px(x + 22, ry - 14, 2, 7, '#4a2b18');
+    px(x + 20, ry - 12, 3, 2, '#4a2b18');
+    px(x + 24, ry - 16, 2, 4, '#4a2b18');
+    px(x + 26, ry - 13, 2, 2, '#4a2b18');
+
+    // Glowing Red Nose for Rudolph
+    if (isLeader) {
+      octx.globalAlpha = 0.35;
+      px(x + 31, ry - 7, 8, 8, '#ff4d4d');
+      octx.globalAlpha = 1;
+      px(x + 33, ry - 5, 3, 3, '#ff2e2e');
+      px(x + 34, ry - 5, 1, 1, '#ffc2c2');
+    } else {
+      px(x + 33, ry - 4, 2, 2, '#2b1b12');
+    }
+
+    // Front legs
+    px(x + 6 + legA, ry + 15, 3, 8, '#8c5530');
+    px(x + 6 + legA, ry + 22, 3, 2, '#2b1b12');
+    px(x + 22 + legB, ry + 15, 3, 8, '#8c5530');
+    px(x + 22 + legB, ry + 22, 3, 2, '#2b1b12');
+  }
+
+  // --- Single Santa Figure Helper (strictly centered head between hat brim and beard) ---
+  function drawSantaPassenger(sx, sTop, faceIndex, hasReinsArm) {
+    // Santa coat torso (22px wide -> exact center at sx + 11)
+    px(sx, sTop + 14, 22, 18, '#c92a2a');
+    px(sx + 19, sTop + 14, 3, 18, '#f8f9fa');
+    px(sx, sTop + 23, 22, 4, '#212529');
+    px(sx + 14, sTop + 22, 5, 6, '#f4c542');
+
+    if (hasReinsArm) {
+      px(sx + 14, sTop + 16, 14, 5, '#c92a2a');
+      px(sx + 26, sTop + 15, 5, 5, '#f8f9fa');
+    } else {
+      // Friendly resting/waving arm for back passenger
+      px(sx - 4, sTop + 14, 6, 5, '#c92a2a');
+      px(sx - 6, sTop + 12, 4, 4, '#f8f9fa');
+    }
+
+    // Head anchor coordinates
+    const headX = sx + 2;
+    const headY = sTop - 2;
+    const faceSize = 18;
+
+    // Santa hat sloping back to the left
+    px(headX - 3, headY - 6, 21, 7, '#c92a2a');
+    px(headX - 7, headY - 4, 8, 5, '#a61e1e');
+    px(headX - 10, headY - 2, 5, 5, '#ffffff');
+
+    // White fur hat brim directly above face
+    px(headX - 2, headY - 1, 22, 4, '#ffffff');
+
+    // Fluffy white beard directly below face
+    px(headX - 1, headY + 16, 20, 6, '#ffffff');
+    px(headX + 2, headY + 20, 16, 4, '#f1f3f5');
+    px(headX + 6, headY + 23, 10, 2, '#e9ecef');
+
+    // Record exact anchor centered on torso (sx + 11) and snugly between brim & beard (headY + 10.5)
+    if (faces[faceIndex].loaded && faces[faceIndex].img) {
+      faces[faceIndex].rect = {
+        x: sx + 11,
+        y: headY + 10.5,
+        targetH: 17,
+        maxW: 20
+      };
+    } else {
+      faces[faceIndex].rect = null;
+      // Fallback pixel smiling face
+      px(headX, headY + 3, faceSize, faceSize - 1, '#f7c9a1');
+      px(headX + 5, headY + 7, 2, 3, '#2b1b12');
+      px(headX + 12, headY + 7, 2, 3, '#2b1b12');
+      px(headX + 3, headY + 11, 3, 2, '#f28b82');
+      px(headX + 13, headY + 11, 3, 2, '#f28b82');
+      px(headX + 7, headY + 13, 5, 2, '#8c3b2b');
+    }
+  }
+
+  // --- Widened Two-Person Wooden Sleigh + Both Santas ---
+  function drawSleighAndSantas(x, y, bob) {
+    const sy = y + bob;
+
+    // 1. Widened sleigh runners (88px long)
+    px(x + 4, sy + 24, 84, 3, '#525965');
+    px(x + 86, sy + 21, 5, 3, '#727b8c');
+    px(x + 89, sy + 16, 3, 6, '#929cb0');
+    px(x + 14, sy + 18, 3, 6, '#3a3f4a');
+    px(x + 44, sy + 18, 3, 6, '#3a3f4a');
+    px(x + 74, sy + 18, 3, 6, '#3a3f4a');
+
+    // 2. Gift boxes stacked behind both passengers
+    px(x + 6, sy - 6, 15, 15, '#2f7d4f');
+    px(x + 12, sy - 6, 3, 15, '#f4c542');
+    px(x + 6, sy, 15, 3, '#f4c542');
+    px(x + 17, sy - 11, 12, 13, '#3b6ea5');
+    px(x + 22, sy - 11, 3, 13, '#ff6b6b');
+    px(x + 17, sy - 6, 12, 3, '#ff6b6b');
+    px(x + 10, sy - 15, 10, 9, '#c0392b');
+    px(x + 14, sy - 15, 2, 9, '#fff3b0');
+
+    // 3. Draw Person 1 (back/left seat) and Person 2 (front/right seat holding reins)
+    drawSantaPassenger(x + 32, sy - 20, 1, false);
+    drawSantaPassenger(x + 60, sy - 20, 0, true);
+
+    // "HO HO HO" speech bubble centered above both Santas
+    const bx = x + 46;
+    const by = sy - 48;
+    px(bx - 1, by, 44, 13, '#3b2212');
+    px(bx, by + 1, 42, 11, '#fff6e0');
+    px(bx + 18, by + 12, 6, 3, '#3b2212');
+    px(bx + 19, by + 11, 4, 3, '#fff6e0');
+    octx.fillStyle = '#c92a2a';
+    octx.font = 'bold 7px "Press Start 2P", monospace';
+    octx.textAlign = 'center';
+    octx.textBaseline = 'middle';
+    octx.fillText('HO HO HO', bx + 21, by + 7);
+
+    // 4. Widened wooden sleigh body
+    px(x + 2, sy + 2, 84, 17, '#7a4a2b');
+    px(x + 2, sy + 2, 84, 3, '#9c6239');
+    px(x + 2, sy + 16, 84, 3, '#4a2c17');
+    px(x + 4, sy + 1, 80, 2, '#f4c542');
+    px(x + 16, sy + 5, 2, 11, '#5a341b');
+    px(x + 34, sy + 5, 2, 11, '#5a341b');
+    px(x + 52, sy + 5, 2, 11, '#5a341b');
+    px(x + 70, sy + 5, 2, 11, '#5a341b');
+    // Curved front lip
+    px(x + 84, sy - 2, 5, 16, '#7a4a2b');
+    px(x + 86, sy - 4, 4, 4, '#f4c542');
+  }
+
+  function drawReins(sleighX, sleighY, bob, deer1X, deer2X, deerY) {
+    octx.strokeStyle = '#3b2212';
+    octx.lineWidth = 2;
+    octx.beginPath();
+    octx.moveTo(Math.round(sleighX + 88), Math.round(sleighY - 2 + bob));
+    octx.lineTo(Math.round(deer2X + 14), Math.round(deerY + 9));
+    octx.lineTo(Math.round(deer1X + 14), Math.round(deerY + 9));
+    octx.stroke();
+
+    octx.strokeStyle = '#c9a25d';
+    octx.lineWidth = 1;
+    octx.beginPath();
+    octx.moveTo(Math.round(sleighX + 88), Math.round(sleighY - 3 + bob));
+    octx.lineTo(Math.round(deer2X + 14), Math.round(deerY + 8));
+    octx.lineTo(Math.round(deer1X + 14), Math.round(deerY + 8));
+    octx.stroke();
+  }
+
+  function drawSnowfall(dt, t) {
+    for (const f of snowflakes) {
+      f.y += f.vy * dt;
+      f.x += Math.sin(t * 1.4 + f.phase) * f.drift * dt;
+      if (f.y > VH + 4) {
+        f.y = -4;
+        f.x = Math.random() * VW;
+      }
+      if (f.x > VW + 4) f.x = -4;
+      if (f.x < -4) f.x = VW + 4;
+      octx.globalAlpha = f.alpha;
+      px(f.x, f.y, f.size, f.size, '#f7fbff');
+    }
+    octx.globalAlpha = 1;
+  }
+
+  // --- Main Render Loop ---
+  let lastTime = performance.now();
+  let caravanX = -215;
+
+  function loop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    const t = now / 1000;
+
+    caravanX += 38 * dt;
+    if (caravanX > VW + 40) caravanX = -220;
+
+    const animFrame = Math.floor(t * 6) % 3;
+    const sleighBob = animFrame === 1 ? -1 : 0;
+
+    const sleighX = caravanX;
+    const sleighY = GROUND_Y - 22;
+    const deer2X = sleighX + 110;
+    const deer1X = sleighX + 156;
+    const deerY = GROUND_Y - 21;
+
+    drawSkyAndMoon(t);
+    drawMountainsAndForest();
+    drawFenceAndLantern(t);
+
+    drawPineTree(36, GROUND_Y + 2, 1.05, t, 0);
+    drawPineTree(82, GROUND_Y, 0.72, t, 1.7);
+    drawPineTree(442, GROUND_Y + 2, 1.1, t, 2.5);
+    drawPineTree(398, GROUND_Y, 0.76, t, 0.8);
+
+    drawSnowGround();
+
+    drawReins(sleighX, sleighY, sleighBob, deer1X, deer2X, deerY);
+    drawReindeer(deer2X, deerY, (animFrame + 1) % 3, false);
+    drawReindeer(deer1X, deerY, animFrame, true);
+    drawSleighAndSantas(sleighX, sleighY, sleighBob);
+
+    drawFairyLights(t);
+    drawSnowfall(dt, t);
+
+    // Blit virtual pixel canvas cleanly onto full viewport
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+
+    // Draw both tightly-cropped face images at native high resolution, balanced & centered
+    const sx = canvas.width / VW;
+    const sy = canvas.height / VH;
+    for (const face of faces) {
+      if (face.loaded && face.img && face.rect) {
+        const r = face.rect;
+        const cx = r.x * sx;
+        const cy = r.y * sy;
+        const srcW = face.img.width || face.img.naturalWidth || 1;
+        const srcH = face.img.height || face.img.naturalHeight || 1;
+        const aspect = srcW / Math.max(1, srcH);
+
+        let dh = r.targetH * sy;
+        let dw = dh * aspect;
+        const maxW = r.maxW * sx;
+        if (dw > maxW) {
+          dw = maxW;
+          dh = dw / aspect;
+        }
+
+        const dx = cx - dw / 2;
+        const dy = cy - dh / 2;
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(face.img, dx, dy, dw, dh);
+        ctx.restore();
+      }
+    }
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // --- Full 16-bit Chiptune Jingle Bells Audio ---
+  let audioCtx = null;
+  let isPlaying = false;
+  let stopTimer = null;
+  const playBtn = document.getElementById('playBtn');
+
+  function playNote(freq, start, dur, vol = 0.16) {
+    if (!audioCtx || freq <= 0) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(vol, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.92);
+    osc.start(start);
+    osc.stop(start + dur);
+  }
+
+  function stopMusic() {
+    isPlaying = false;
+    if (stopTimer) {
+      clearTimeout(stopTimer);
+      stopTimer = null;
+    }
+    if (audioCtx) {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+    }
+    playBtn.textContent = '♪ PHÁT NHẠC';
+  }
+
+  function playJingleBells() {
+    if (isPlaying) {
+      stopMusic();
+      return;
+    }
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      isPlaying = true;
+      playBtn.textContent = '■ DỪNG NHẠC';
+
+      const b = 0.24;
+      const C5 = 523.25;
+      const D5 = 587.33;
+      const E5 = 659.25;
+      const F5 = 698.46;
+      const G5 = 783.99;
+
+      const melody = [
+        [E5, 1], [E5, 1], [E5, 2],
+        [E5, 1], [E5, 1], [E5, 2],
+        [E5, 1], [G5, 1], [C5, 1.5], [D5, 0.5], [E5, 4],
+
+        [F5, 1], [F5, 1], [F5, 1.5], [F5, 0.5],
+        [F5, 1], [E5, 1], [E5, 1], [E5, 0.5], [E5, 0.5],
+        [E5, 1], [D5, 1], [D5, 1], [E5, 1],
+        [D5, 2], [G5, 2],
+
+        [E5, 1], [E5, 1], [E5, 2],
+        [E5, 1], [E5, 1], [E5, 2],
+        [E5, 1], [G5, 1], [C5, 1.5], [D5, 0.5], [E5, 4],
+
+        [F5, 1], [F5, 1], [F5, 1.5], [F5, 0.5],
+        [F5, 1], [E5, 1], [E5, 1], [E5, 0.5], [E5, 0.5],
+        [G5, 1], [G5, 1], [F5, 1], [D5, 1], [C5, 4]
+      ];
+
+      let t = audioCtx.currentTime + 0.05;
+      for (const [freq, beats] of melody) {
+        const dur = beats * b;
+        playNote(freq, t, dur, 0.14);
+        playNote(freq / 2, t, dur, 0.04);
+        t += dur;
+      }
+
+      const totalMs = (t - audioCtx.currentTime) * 1000 + 200;
+      stopTimer = setTimeout(() => {
+        if (isPlaying) stopMusic();
+      }, totalMs);
+    } catch (err) {
+      console.error('Audio error:', err);
+      stopMusic();
+    }
+  }
+
+  playBtn.addEventListener('click', playJingleBells);
+})();
+</script>
+</body>
+</html>

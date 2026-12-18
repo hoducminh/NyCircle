@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Chúc Mừng Giáng Sinh 🎄 - 16-bit Pixel Art (2 Người)</title>
+<title>Chúc Mừng Giáng Sinh 🎄</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -146,7 +146,7 @@
 </div>
 
 <div class="footer-hint">
-  Phiên bản hai người — hai ảnh mặt đã được nhúng trực tiếp và tự động căn chỉnh cân đối
+  F4
 </div>
 
 <script>
@@ -579,13 +579,14 @@
     px(headX + 2, headY + 20, 16, 4, '#f1f3f5');
     px(headX + 6, headY + 23, 10, 2, '#e9ecef');
 
-    // Record exact anchor centered on torso (sx + 11) and snugly between brim & beard (headY + 10.5)
+    // Record anchor centered on torso (sx + 11), larger on portrait mobile screens
     if (faces[faceIndex].loaded && faces[faceIndex].img) {
+      const isPortrait = window.innerHeight > window.innerWidth;
       faces[faceIndex].rect = {
         x: sx + 11,
-        y: headY + 10.5,
-        targetH: 17,
-        maxW: 20
+        y: headY + (isPortrait ? 8.5 : 10.5),
+        targetH: isPortrait ? 27 : 19,
+        maxW: isPortrait ? 40 : 23
       };
     } else {
       faces[faceIndex].rect = null;
@@ -733,6 +734,7 @@
     // Draw both tightly-cropped face images at native high resolution, balanced & centered
     const sx = canvas.width / VW;
     const sy = canvas.height / VH;
+    const isPortrait = window.innerHeight > window.innerWidth;
     for (const face of faces) {
       if (face.loaded && face.img && face.rect) {
         const r = face.rect;
@@ -742,9 +744,10 @@
         const srcH = face.img.height || face.img.naturalHeight || 1;
         const aspect = srcW / Math.max(1, srcH);
 
-        let dh = r.targetH * sy;
+        const baseScale = isPortrait ? Math.max(sx, sy * 0.65) : sy;
+        let dh = r.targetH * baseScale;
         let dw = dh * aspect;
-        const maxW = r.maxW * sx;
+        const maxW = r.maxW * baseScale;
         if (dw > maxW) {
           dw = maxW;
           dh = dw / aspect;
@@ -860,3 +863,4 @@
 </script>
 </body>
 </html>
+```[cite: 1]
